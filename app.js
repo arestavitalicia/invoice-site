@@ -6,6 +6,7 @@ var L = {
   code:'Your 6-digit code', codeAgain:'Type your code to go on', codeTwice:'Type it again', codeChoose:'Choose a code', codeChooseHint:'Pick 6 digits that only you know. The site asks for them on a new phone, and again every 30 days.', codeSave:'Save code', codeEnter:'Enter your code', codeEnterHint:'Forgot it? Ask Avi to reset it.', codeDiff:'The two codes are different. Type them again.', open:'Open', show:'Show links', linksLock:'Links are shown only after you type your code.', codeSet:'Code set', codeNone:'No code yet', reset:'Reset code', resetSure:'Reset the code of {n}? They will choose a new one the next time they open their link.',
   wait:'One moment',
   zoom:'Invoice picture, tap to enlarge',
+  adjust:'Adjust edges', asPhoto:'Use the photo', asScan:'Use the scan', noedge:'The edges of the paper are not clear, so the whole photo was kept. Tap Adjust edges to crop it.', drag:'Drag the four corners to the corners of the paper.', whole:'Whole photo', turn:'Turn', done:'Done', corner:'Corner {n}, move with the arrow keys', making:'Preparing the scan',
   save:'Save', edit:'Edit', drop:'Remove', saving:'Saving', saved:'Saved in:', toCheck:'Marked in the list for checking', noqr:'No QR code found. Fill in the details, or take a closer photo.', nonif:'This invoice was issued without the company NIF. It will be saved and marked for checking.', other:'The NIF on the invoice is {n}, which is not one of your companies. Check the company. The invoice will be marked for checking.', mismatch:'This invoice was issued to {n}, not to the chosen company.', multi:'This file has {n} invoices. The details are from the first one only. It is better to upload each one as a separate file.', dup:'This invoice seems to be in the list already:', force:'Save anyway', missing:'Some details are missing. Fill in the marked fields.',
   all:'Save {n} ready invoices', newsup:'New supplier. Type the name once and it will be filled in next time.',
   pending:'Invoices not sent yet', month:'Month', nothing:'No invoices are waiting to be sent.', how:'Open the folder in Drive on a computer, choose Download to get one ZIP, and email it to the accountant. Then mark the invoices as sent.', openDir:'Open in Drive', markN:'Mark as sent ({n})', marked:'Marked as sent: {n}.', cancel:'Cancel', older:'Only invoices uploaded through this site appear here. Older ones are in the year folders in Drive.', check:'To check',
@@ -137,7 +138,7 @@ function guess(lines, suppliers, ownNifs, today) {
   ds.sort(function (a, b) { return b.w - a.w; }); if (ds[0]) out.date = ds[0].d;
 
   // document number
-  var dm = /\b(FT|FS|FR|FAC|FRD|NC|ND|FTR|FAT|FRCA|FRA)[ .:]{0,2}([A-Z0-9][A-Z0-9.\-_]{0,22} ?[\/-] ?\d{1,9})\b/.exec(all)
+  var dm = /\b(FT|FS|FR|FAC|FRD|NC|ND|FTR|FAT|FRCA|FRA)[ .:]{0,2}([A-Z0-9][A-Z0-9.\-_]{0,22} ?[\/-] ?\d{1,15})\b/.exec(all)
     || /(?:invoice (?:number|no\.?|#)|receipt (?:number|no\.?)|n(?:[uú]mero|[.ºo°]*) ?(?:da |de |do )?(?:fatura|factura|documento|doc)|factur[ae] n[.ºo°]*|fatura(?:[- \/]recibo)?(?: \([^)]*\))?(?: n[.ºo°]*)?)[ :#]*([A-Z0-9][A-Z0-9\/\-]*\d[A-Z0-9\/\-]*(?: ?\/ ?\d+)?)/i.exec(all);
   if (!dm) P.some(function (s, i) {
     if (!/invoice no|invoice number|n[.ºo°]* ?(?:da |de )?(?:fatura|documento)/.test(s)) return false;
@@ -245,14 +246,15 @@ async function readFile(it) {
     }
     task.destroy();
   } else {
-    var url = URL.createObjectURL(f), img = new Image(); img.src = url; await img.decode();
-    var w = img.naturalWidth, h = img.naturalHeight;
-    first = shrink(img, w, h, 4096); pages.push(first); URL.revokeObjectURL(url); codes = await qrs(first);
-    if (f.size > 1.5e6 || Math.max(w, h) > 2600) {
-      it.blob = await new Promise(function (ok) { shrink(first, first.width, first.height, 2400).toBlob(ok, 'image/jpeg', .85); }); it.mime = 'image/jpeg';
-    }
+    first = await photo(f); codes = await qrs(first); await tick();
+    var got = null; try { got = Scan.find(first); } catch (e) { console.warn('edges', e); }
+    it.scan = { found: got, corners: got && got.sure ? got.corners : Scan.WHOLE, mask: got && got.sure ? got : null, turn: 0, on: true };
+    it.scan.vague = !it.scan.mask && !paperOnly(first);
+    var page = await makeFile(it, first); it.thumb = small(page);
+    if (!codes.length && it.scan.mask) codes = await qrs(page);
+    pages.push(page);
   }
-  if (first) it.thumb = shrink(first, first.width, first.height, 1100).toDataURL('image/jpeg', .7);
+  if (first && !it.thumb) it.thumb = small(first);
   codes = codes.filter(function (x, i) { return codes.indexOf(x) === i; });
   if (codes.length) { Object.assign(it.inv, parseQR(codes[0])); it.count = codes.length; it.inv.multi = codes.length > 1; return; }
   if (lines.join('').length > 80) applyText(it, lines);
@@ -260,7 +262,72 @@ async function readFile(it) {
     lines = [];
     for (var k = 0; k < pages.length; k++) lines = lines.concat(await ocrLines(shrink(pages[k], pages[k].width, pages[k].height, 2600)));
     applyText(it, lines);
+    // faint print is sometimes clearer in the photo itself
+    if (it.scan && (!it.inv.date || it.inv.total === '')) applyText(it, await ocrLines(shrink(first, first.width, first.height, 2600)));
   }
+}
+function tick() { return new Promise(function (ok) { setTimeout(ok, 30); }); }
+function small(c) { return shrink(c, c.width, c.height, 1100).toDataURL('image/jpeg', .7); }
+async function photo(f) {
+  var url = URL.createObjectURL(f), img = new Image(); img.src = url;
+  try { await img.decode(); return shrink(img, img.naturalWidth, img.naturalHeight, 4096); } finally { URL.revokeObjectURL(url); }
+}
+/* A picture that is already a clean page, such as a screenshot of an invoice, has a white frame. */
+function paperOnly(c) {
+  var s = shrink(c, c.width, c.height, 200), d = s.getContext('2d').getImageData(0, 0, s.width, s.height).data, on = 0, all = 0;
+  for (var y = 0; y < s.height; y++) for (var x = 0; x < s.width; x++) if (x < 4 || y < 4 || x >= s.width - 4 || y >= s.height - 4) { var i = (y * s.width + x) * 4; all++; if (Math.min(d[i], d[i + 1], d[i + 2]) > 235) on++; }
+  return on > all * 0.85;
+}
+/* The file that will be saved: a PDF that looks scanned, or the photo itself. */
+async function makeFile(it, src) {
+  var s = it.scan;
+  if (s.on) try {
+    var c = Scan.render(src, { corners: s.corners, mask: s.mask, trim: s.corners !== Scan.WHOLE, turn: s.turn, max: 2400 });
+    it.blob = await Scan.pdf(c); it.mime = 'application/pdf'; return c;
+  } catch (e) { console.warn('scan', e); s.on = false; }
+  it.blob = it.file; it.mime = it.file.type;
+  if (it.file.size > 1.5e6 || Math.max(src.width, src.height) > 2600) { it.blob = await new Promise(function (ok) { shrink(src, src.width, src.height, 2400).toBlob(ok, 'image/jpeg', .85); }); it.mime = 'image/jpeg'; }
+  return src;
+}
+async function redo(it) {
+  it.work = true; it.edges = null; it.err = ''; draw(it); await tick();
+  try { it.thumb = small(await makeFile(it, await photo(it.file))); } catch (e) { it.err = L.E.X; }
+  it.work = false; draw(it);
+}
+async function openEdges(it) {
+  it.work = true; draw(it); await tick();
+  try { var c = await photo(it.file); it.edges = { pic: shrink(c, c.width, c.height, 1400), pts: (it.scan.corners !== Scan.WHOLE ? it.scan.corners : it.scan.found ? it.scan.found.corners : [[.08, .08], [.92, .08], [.92, .92], [.08, .92]]).map(function (p) { return p.slice(); }), turn: it.scan.turn }; } catch (e) { it.err = L.E.X; }
+  it.work = false; draw(it); var n = $('#s' + it.id); if (n) n.scrollIntoView({ block: 'start' });
+}
+/* The photo with four corners to drag. A round glass shows the spot under the finger. */
+function edgeBox(it) {
+  var e = it.edges, NS = 'http://www.w3.org/2000/svg', pic = e.pic, W = pic.width, H = pic.height, svg = document.createElementNS(NS, 'svg'), poly = document.createElementNS(NS, 'polygon');
+  if (!e.url) e.url = pic.toDataURL('image/jpeg', .75);
+  svg.setAttribute('viewBox', '0 0 ' + W + ' ' + H); svg.append(poly);
+  var glass = canvasOf(220, 220); glass.className = 'glass'; glass.hidden = true;
+  var box = el('div', { class: 'edges' }, [el('img', { src: e.url, alt: '', draggable: 'false' }), svg, glass]), dots = [];
+  var show = function () { poly.setAttribute('points', e.pts.map(function (p) { return p[0] * W + ',' + p[1] * H; }).join(' ')); dots.forEach(function (d, i) { d.style.left = e.pts[i][0] * 100 + '%'; d.style.top = e.pts[i][1] * 100 + '%'; }); };
+  var look = function (p) {
+    var x = glass.getContext('2d'), r = W * 0.09; x.fillStyle = '#000'; x.fillRect(0, 0, 220, 220); x.drawImage(pic, p[0] * W - r, p[1] * H - r, 2 * r, 2 * r, 0, 0, 220, 220);
+    x.strokeStyle = '#1F4FD8'; x.lineWidth = 3; x.beginPath(); x.moveTo(110, 85); x.lineTo(110, 135); x.moveTo(85, 110); x.lineTo(135, 110); x.stroke();
+    var b = box.getBoundingClientRect(), gx = p[0] * b.width - 55, gy = p[1] * b.height - 150; if (b.top + gy < 4) { gy += 95; gx += p[0] < 0.5 ? 100 : -100; }
+    glass.style.left = Math.max(-10, Math.min(b.width - 100, gx)) + 'px'; glass.style.top = gy + 'px'; glass.hidden = false;
+  };
+  var set = function (i, x, y) { e.pts[i] = [Math.max(0, Math.min(1, x)), Math.max(0, Math.min(1, y))]; show(); };
+  [0, 1, 2, 3].forEach(function (i) {
+    var d = el('button', { type: 'button', class: 'dot', 'aria-label': t('corner', { n: i + 1 }) }), hold = null;
+    d.onpointerdown = function (ev) { ev.preventDefault(); d.focus({ preventScroll: true }); d.setPointerCapture(ev.pointerId); var b = box.getBoundingClientRect(); hold = { dx: e.pts[i][0] - (ev.clientX - b.left) / b.width, dy: e.pts[i][1] - (ev.clientY - b.top) / b.height }; look(e.pts[i]); };
+    d.onpointermove = function (ev) { if (!hold) return; var b = box.getBoundingClientRect(); set(i, (ev.clientX - b.left) / b.width + hold.dx, (ev.clientY - b.top) / b.height + hold.dy); look(e.pts[i]); };
+    d.onpointerup = d.onpointercancel = function () { hold = null; glass.hidden = true; };
+    d.onkeydown = function (ev) { var m = { ArrowLeft: [-1, 0], ArrowRight: [1, 0], ArrowUp: [0, -1], ArrowDown: [0, 1] }[ev.key]; if (!m) return; ev.preventDefault(); set(i, e.pts[i][0] + m[0] * .005, e.pts[i][1] + m[1] * .005); };
+    dots.push(d); box.append(d);
+  });
+  show();
+  var use = function (pts) { var s = it.scan; s.corners = pts; s.mask = null; s.vague = false; s.on = true; redo(it); };
+  return el('div', {}, [el('p', { class: 'hint', text: L.drag }), box, el('div', { class: 'acts' }, [
+    el('button', { class: 'btn main', text: L.done, onclick: function () { var same = it.scan.found && it.scan.mask && JSON.stringify(e.pts) === JSON.stringify(it.scan.corners); if (same) { it.edges = null; draw(it); } else use(Scan.order(e.pts.map(function (p) { return [p[0] * W, p[1] * H]; })).map(function (p) { return [p[0] / W, p[1] / H]; })); } }),
+    el('button', { class: 'btn', text: L.whole, onclick: function () { use(Scan.WHOLE); } }),
+    el('button', { class: 'btn', text: L.cancel, onclick: function () { it.edges = null; draw(it); } })])]);
 }
 async function add(files) {
   var fresh = [].map.call(files, function (f) {
@@ -286,6 +353,7 @@ async function check(it) {
   try { var d = await call('check', it.company, it.inv); if (it.state === 'open' && (it.err || !!d !== !!it.dup)) { it.dup = d; it.err = ''; draw(it); } } catch (e) { if (e.code === 'WRONG_COMPANY' && it.state === 'open') { it.err = e.message; draw(it); } }
 }
 async function save(it, force) {
+  if (it.work || it.edges) return;
   if (!ready(it)) { it.edit = true; it.tried = true; draw(it); return; }
   it.state = 'saving'; it.err = ''; draw(it);
   try {
@@ -308,7 +376,7 @@ function field(it, k, label, a, wide) {
 }
 function money(v) { return (v.currency === 'ILS' ? '₪' : '€') + (+v.total).toLocaleString('en-GB', { minimumFractionDigits: 2, maximumFractionDigits: 2 }); }
 function slip(it) {
-  var v = it.inv, co = D.companies.filter(function (c) { return c.id === it.company; })[0], k = [], busy = it.state === 'saving';
+  var v = it.inv, co = D.companies.filter(function (c) { return c.id === it.company; })[0], k = [], busy = it.state === 'saving' || it.work;
   var remove = function () { items = items.filter(function (x) { return x !== it; }); draw(); };
   var sum = el('div', { class: 'sum' });
   if (it.state === 'reading') sum.append(el('div', { class: 'sup', text: L.reading }), el('div', { class: 'meta' }, [el('bdi', { text: it.file.name })]));
@@ -320,6 +388,14 @@ function slip(it) {
   }
   k.push(el('div', { class: 'top' }, [it.thumb ? el('img', { class: 'thumb' + (it.big ? ' big' : ''), src: it.thumb, alt: L.zoom, title: L.zoom, onclick: function () { it.big = !it.big; draw(it); } }) : el('div', { class: 'thumb' }), sum]));
   var msg = function (text, cls, kid) { k.push(el('p', { class: 'msg ' + (cls || '') }, [text, kid])); };
+  if (it.edges) { k.length = 0; k.push(edgeBox(it)); return el('article', { class: 'slip', id: 's' + it.id }, k); }
+  if (it.scan && (it.state === 'open' || busy)) {
+    k.push(el('div', { class: 'tools' }, it.work ? [el('span', { text: L.making })] : [
+      el('button', { class: 'lk', disabled: busy, text: L.adjust, onclick: function () { openEdges(it); } }),
+      it.scan.on ? el('button', { class: 'lk', disabled: busy, text: L.turn, onclick: function () { it.scan.turn++; redo(it); } }) : null,
+      el('button', { class: 'lk', disabled: busy, text: it.scan.on ? L.asPhoto : L.asScan, onclick: function () { it.scan.on = !it.scan.on; redo(it); } })]));
+    if (it.scan.vague && it.scan.on && !it.work) msg(L.noedge);
+  }
   if (it.err) msg(it.err, 'bad');
   if (it.state === 'done') {
     msg(L.saved, 'ok', link(it.res.url, it.res.path));
@@ -356,7 +432,7 @@ function draw(it) {
   if (old) { var n = slip(it); n.style.animation = 'none'; old.replaceWith(n); } else $('#queue').replaceChildren.apply($('#queue'), items.map(slip));
   allBtn();
 }
-function good() { return items.filter(function (i) { return i.state === 'open' && ready(i) && !i.dup && !i.err && !(i.read && i.edit); }); }
+function good() { return items.filter(function (i) { return i.state === 'open' && !i.work && !i.edges && ready(i) && !i.dup && !i.err && !(i.read && i.edit); }); }
 function allBtn() { var n = good().length, b = $('#all'); b.hidden = n < 2; b.textContent = t('all', { n: n }); }
 $('#all').onclick = async function () { var g = good(); this.disabled = true; for (var i = 0; i < g.length; i++) await save(g[i]); this.disabled = false; };
 function recent() {
