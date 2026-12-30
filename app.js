@@ -8,7 +8,7 @@ var L = {
   zoom:'Invoice picture, tap to enlarge',
   save:'Save', edit:'Edit', drop:'Remove', saving:'Saving', saved:'Saved in:', toCheck:'Marked in the list for checking', noqr:'No QR code found. Fill in the details, or take a closer photo.', nonif:'This invoice was issued without the company NIF. It will be saved and marked for checking.', other:'The NIF on the invoice is {n}, which is not one of your companies. Check the company. The invoice will be marked for checking.', mismatch:'This invoice was issued to {n}, not to the chosen company.', multi:'This file has {n} invoices. The details are from the first one only. It is better to upload each one as a separate file.', dup:'This invoice seems to be in the list already:', force:'Save anyway', missing:'Some details are missing. Fill in the marked fields.',
   all:'Save {n} ready invoices', newsup:'New supplier. Type the name once and it will be filled in next time.',
-  pending:'Invoices not sent yet', month:'Month', allm:'All months', nothing:'No invoices are waiting to be sent.', zipN:'Prepare ZIP ({n})', packing:'Preparing the ZIP. This can take a minute.', zipReady:'The ZIP is ready. Save it, email it to the accountant, and then mark the invoices as sent.', share:'Share', mark:'Mark as sent', marked:'Marked as sent: {n}.', cancel:'Cancel', older:'Only invoices uploaded through this site appear here. Older ones are in the year folders in Drive.', check:'To check',
+  pending:'Invoices not sent yet', month:'Month', nothing:'No invoices are waiting to be sent.', how:'Open the folder in Drive on a computer, choose Download to get one ZIP, and email it to the accountant. Then mark the invoices as sent.', openDir:'Open in Drive', markN:'Mark as sent ({n})', marked:'Marked as sent: {n}.', cancel:'Cancel', older:'Only invoices uploaded through this site appear here. Older ones are in the year folders in Drive.', check:'To check',
   linksHint:'Send each person only their own link. They choose their own code the first time they open it.', copy:'Copy', copied:'Copied', loading:'Loading',
   E:{LOGIN:'Please enter your code again.', BAD_CODE:'Wrong code. Try again.', WEAK_CODE:'Choose 6 digits that are harder to guess, not 123456 or 000000.', WAIT:'Too many wrong codes. Wait 15 minutes and try again.', LOCKED:'This link is locked after too many wrong codes. Ask Avi to reset the code.', DENIED:'You do not have access. Ask Avi for a new link.', WRONG_COMPANY:'This invoice was issued to another company. Choose the right company, or ask Avi to upload it.', TOO_BIG:'The file is larger than 20 MB. Make it smaller and upload it again.', FILE_TYPE:'Only PDF files and images can be uploaded.', MISSING:'Some details are missing, or one of the amounts is not valid.', NOTHING:'There is nothing to send. Refresh the page.', SETUP:'The installation is not finished. Run setup.', X:'That did not work. Check your connection and try again.'}
 };
@@ -377,39 +377,25 @@ function sendTab() {
   function show(top) {
     var c = D.companies.filter(function (x) { return x.id === sel.value; })[0];
     if (!top) list.replaceChildren(el('p', { class: 'hint', text: L.loading }));
-    call('unsent', c.id).then(function (rows) {
+    call('unsent', c.id).then(function (got) {
+      var rows = got.rows;
       if (sel.value !== c.id) return;
       if (!rows.length) { list.replaceChildren.apply(list, [top, el('p', { class: 'hint', text: L.nothing })].filter(Boolean)); return; }
       var ms = rows.map(function (r) { return r.month; }).filter(function (m, i, a) { return a.indexOf(m) === i; }).sort().reverse();
-      var pick = el('select', { class: 'line', 'aria-label': L.month }, [el('option', { value: '', text: L.allm })].concat(ms.map(function (m) { return el('option', { value: m, text: m.split('-').reverse().join('/') }); })));
-      var ul = el('ul', { class: 'list', style: 'margin-top:12px' }), act = el('div'); pick.value = ms[0];
+      var pick = el('select', { class: 'line', 'aria-label': L.month }, ms.map(function (m) { return el('option', { value: m, text: m.split('-').reverse().join('/') }); }));
+      var ul = el('ul', { class: 'list', style: 'margin-top:12px' }), act = el('div');
       var chosen = function () { return [].map.call(ul.querySelectorAll('input:checked'), function (i) { return i.value; }); };
-      var lock = function (on) { ul.querySelectorAll('input').forEach(function (i) { i.disabled = on; }); pick.disabled = sel.disabled = on; };
       var count = function () {
-        var n = chosen().length;
-        act.replaceChildren(el('div', { class: 'acts' }, [el('button', { class: 'btn main', disabled: !n, text: t('zipN', { n: n }), onclick: pack })]));
-      };
-      var pack = async function () {
-        var all = chosen(), left = all, files = [], base = 'Faturas ' + c.name + (pick.value ? ' ' + pick.value : ''); lock(true);
-        act.replaceChildren(el('p', { class: 'hint', text: L.packing }));
-        try {
-          while (left.length) {
-            var r = await call('zip', c.id, left), raw = atob(r.data), b = new Uint8Array(raw.length);
-            for (var i = 0; i < raw.length; i++) b[i] = raw.charCodeAt(i);
-            files.push(b); left = r.left;
-          }
-        } catch (e) { lock(false); say(act, e.message, 'bad'); return; }
-        files = files.map(function (b, i) { return new File([b], base + (files.length > 1 ? ' (' + (i + 1) + ')' : '') + '.zip', { type: 'application/zip' }); });
-        var share = navigator.canShare && navigator.canShare({ files: files });
-        act.replaceChildren(el('p', { class: 'msg ok', text: L.zipReady }), el('ul', { class: 'list' }, files.map(function (f) { return el('li', {}, [el('a', { href: URL.createObjectURL(f), download: f.name, text: f.name })]); })),
-          el('div', { class: 'acts' }, [share ? el('button', { class: 'btn', text: L.share, onclick: function () { navigator.share({ files: files }).catch(function () {}); } }) : null,
-            el('button', { class: 'btn main', text: L.mark, onclick: function () {
-              this.disabled = true;
-              call('markSent', c.id, all).then(function (n) { lock(false); show(el('p', { class: 'msg ok', text: t('marked', { n: n }) })); }, function (e) { lock(false); say(act, e.message, 'bad'); });
-            } }), el('button', { class: 'btn', text: L.cancel, onclick: function () { lock(false); count(); } })]));
+        var n = chosen().length, dir = got.folders[pick.value];
+        act.replaceChildren(el('p', { class: 'hint', text: L.how }), el('div', { class: 'acts' }, [
+          dir ? el('a', { class: 'btn main', style: 'text-decoration:none', href: dir, target: '_blank', rel: 'noopener', text: L.openDir }) : null,
+          el('button', { class: 'btn', disabled: !n, text: t('markN', { n: n }), onclick: function () {
+            this.disabled = true;
+            call('markSent', c.id, chosen()).then(function (n) { show(el('p', { class: 'msg ok', text: t('marked', { n: n }) })); }, function (e) { say(act, e.message, 'bad'); });
+          } })]));
       };
       var fill = function () {
-        ul.replaceChildren.apply(ul, rows.filter(function (r) { return !pick.value || r.month === pick.value; }).map(function (r) {
+        ul.replaceChildren.apply(ul, rows.filter(function (r) { return r.month === pick.value; }).map(function (r) {
           var x = el('input', { type: 'checkbox', value: r.id }); x.checked = true; x.onchange = count;
           return el('li', {}, [el('label', {}, [x, el('span', {}, [link(r.url, r.name), r.state === 'A verificar' ? el('small', { dir: 'auto', text: L.check + (r.note ? ': ' + r.note : '') }) : null])])]);
         })); count();
