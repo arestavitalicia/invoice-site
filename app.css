@@ -1,0 +1,56 @@
+@font-face{font-family:"Assistant";font-weight:400;font-display:swap;src:url(vendor/assistant-latin-400-normal.woff2) format("woff2")}
+@font-face{font-family:"Assistant";font-weight:600;font-display:swap;src:url(vendor/assistant-latin-600-normal.woff2) format("woff2")}
+@font-face{font-family:"Assistant";font-weight:700;font-display:swap;src:url(vendor/assistant-latin-700-normal.woff2) format("woff2")}
+@font-face{font-family:"Frank Ruhl Libre";font-weight:700;font-display:swap;src:url(vendor/frank-ruhl-libre-latin-700-normal.woff2) format("woff2")}
+:root{--bg:#E3E9EC;--paper:#FFFFFF;--ink:#14232E;--soft:#546672;--line:#C6D0D6;--accent:#1F4FD8;--accent-ink:#FFFFFF;--ok:#11704A;--ok-bg:#DDF1E7;--warn:#8A4B00;--warn-bg:#FFEDCC;--bad:#A8201A;--bad-bg:#FBE3E1;--display:"Frank Ruhl Libre",Georgia,serif;--body:"Assistant",system-ui,sans-serif}
+*{box-sizing:border-box}
+html{scroll-behavior:smooth}
+body{margin:0;background:var(--bg);color:var(--ink);font:400 17px/1.45 var(--body);-webkit-text-size-adjust:100%}
+main,header{max-width:620px;margin:0 auto;padding-inline:16px}
+header{padding-top:22px;padding-bottom:6px;display:flex;align-items:baseline;justify-content:space-between;gap:12px}
+h1{font:700 clamp(27px,7.5vw,36px)/1.1 var(--display);margin:0}
+#who{color:var(--soft);font-weight:600}
+h2{font:700 22px/1.2 var(--display);margin:30px 0 10px}
+nav{max-width:620px;margin:12px auto 0;padding-inline:16px;display:flex;gap:20px;border-bottom:1px solid var(--line)}
+nav button{background:none;border:0;border-bottom:3px solid transparent;padding:10px 0;font:600 17px var(--body);color:var(--soft);cursor:pointer}
+nav button[aria-selected=true]{color:var(--ink);border-color:var(--accent)}
+.btn{display:flex;align-items:center;justify-content:center;min-height:50px;padding:10px 18px;border-radius:8px;border:1.5px solid var(--ink);background:transparent;color:var(--ink);font:700 17px var(--body);cursor:pointer;text-align:center}
+.btn.main{background:var(--accent);border-color:var(--accent);color:var(--accent-ink)}
+.btn:disabled{opacity:.45;cursor:default}
+.btn:focus-visible,input:focus-visible,select:focus-visible,nav button:focus-visible,a:focus-visible,label.btn:focus-within{outline:3px solid var(--accent);outline-offset:2px}
+.pick{display:grid;grid-template-columns:1fr 1fr;gap:10px;margin-top:18px}
+.pick .btn{min-height:84px;font-size:19px}
+.pick input{position:absolute;opacity:0;width:1px;height:1px}
+.hint{color:var(--soft);margin:10px 0 0;font-size:16px}
+/* each invoice is a till receipt with a torn edge */
+.slip{background:var(--paper);margin:20px 0 26px;padding:18px 18px 22px;position:relative;animation:feed .3s ease both}
+.slip:after{content:"";position:absolute;inset-inline:0;bottom:-7px;height:7px;background:conic-gradient(from -45deg at bottom,var(--paper) 90deg,transparent 0) 0 0/14px 7px repeat-x}
+@keyframes feed{from{transform:translateY(-14px);opacity:0}}
+@media (prefers-reduced-motion:reduce){.slip{animation:none}html{scroll-behavior:auto}}
+.top{display:flex;gap:14px;align-items:flex-start}
+.thumb{width:74px;height:98px;object-fit:cover;object-position:top;border:1px solid var(--line);background:var(--bg);flex:none}
+img.thumb{cursor:zoom-in}.thumb.big{width:100%;height:auto;cursor:zoom-out}.top:has(.big){flex-direction:column}
+.sum{min-width:0;flex:1}
+.amount{font:700 32px/1.1 var(--display)}
+.sup{font-weight:700;font-size:19px;overflow-wrap:anywhere}
+.meta{color:var(--soft);font-size:16px;overflow-wrap:anywhere}
+.msg{margin:12px 0 0;padding:9px 12px;border-radius:6px;background:var(--warn-bg);color:var(--warn);font-weight:600;overflow-wrap:anywhere}
+.msg.ok{background:var(--ok-bg);color:var(--ok)}.msg.bad{background:var(--bad-bg);color:var(--bad)}
+.msg a{color:inherit;display:block}
+.grid{display:grid;grid-template-columns:1fr 1fr;gap:10px 12px;margin-top:14px}
+.grid .wide{grid-column:1/-1}
+label.f{display:block;font-weight:600;font-size:15px;color:var(--soft)}
+label.f input,label.f select,.line{width:100%;min-height:46px;margin-top:3px;padding:8px 10px;border:1px solid var(--line);border-radius:6px;background:#fff;color:var(--ink);font:400 17px var(--body)}
+label.f.miss input,label.f.miss select{border:2px solid var(--warn)}
+.ltr{direction:ltr;text-align:left}
+.acts{display:flex;flex-wrap:wrap;gap:10px;margin-top:16px}.acts .main{flex:1 1 110px}.acts .btn{padding-inline:14px}
+ul.list{list-style:none;padding:0;margin:0;border-top:1px solid var(--line)}
+ul.list li{padding:11px 0;border-bottom:1px solid var(--line);overflow-wrap:anywhere}
+ul.list a,.lk{color:var(--accent);font-weight:600;text-decoration:none}
+ul.list small{color:var(--soft);display:block;font-size:15px}
+ul.list label{display:flex;gap:12px;align-items:flex-start;cursor:pointer}
+input[type=checkbox]{width:22px;height:22px;flex:none;margin:2px 0 0;accent-color:var(--accent)}
+bdi{unicode-bidi:isolate}
+[hidden]{display:none!important}
+#t-code{max-width:360px;margin:26px auto 0}#t-code label.f,.ask label.f{margin-top:12px}.code{letter-spacing:.35em;font-size:22px!important}
+.ask{margin-top:14px}

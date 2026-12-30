@@ -1,0 +1,39 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self' 'wasm-unsafe-eval'; worker-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; font-src 'self'; connect-src 'self' data: https://script.google.com https://script.googleusercontent.com; base-uri 'none'; form-action 'none'">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="referrer" content="no-referrer">
+<meta name="robots" content="noindex, nofollow">
+<meta name="apple-mobile-web-app-title" content="Invoices">
+<title>Invoices</title>
+<link rel="icon" href="icon.png"><link rel="apple-touch-icon" href="icon.png">
+<link rel="stylesheet" href="app.css">
+</head>
+<body>
+<header><h1 id="title"></h1><span id="who"></span></header>
+<nav id="tabs" role="tablist" hidden></nav>
+<main>
+  <section id="t-code" hidden></section>
+  <section id="t-up" hidden>
+    <div class="pick">
+      <label class="btn main"><span data-t="photo"></span><input id="cam" type="file" accept="image/jpeg,image/png" capture="environment"></label>
+      <label class="btn"><span data-t="files"></span><input id="fil" type="file" accept="application/pdf,image/jpeg,image/png,image/webp" multiple></label>
+    </div>
+    <p class="hint" data-t="hint"></p>
+    <div id="queue" aria-live="polite"></div>
+    <button class="btn main" id="all" hidden></button>
+    <h2 data-t="recent"></h2>
+    <ul class="list" id="recent"></ul>
+  </section>
+  <section id="t-send" hidden></section>
+  <section id="t-links" hidden></section>
+  <p id="fatal" class="msg bad" hidden></p>
+</main>
+<script src="config.js"></script>
+<script src="vendor/zxing.js"></script>
+<script src="vendor/pdf.min.js"></script>
+<script src="app.js"></script>
+</body>
+</html>
